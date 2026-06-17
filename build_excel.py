@@ -1,787 +1,560 @@
 #!/usr/bin/env python3
 """
-Build Excel with REAL FORMULAS for Entrega Previa 2 - Caso 2
-Bancolombia Office Relocation (CPM + Project Crashing with Solver)
-ALL cells use Excel formulas referencing data cells.
+ENTREGA PREVIA 2 - SEMANA 7 | CASO 2: Traslado Oficina Bancolombia a Ipiales
+Metodologia: Modelo de RED / TRANSBORDO (Unidad 3, Escenarios 4-5-6) + CPM/AON
+Todas las celdas de calculo usan FORMULAS de Excel.
 """
 import openpyxl
-from openpyxl.styles import Font, Alignment, Border, Side, PatternFill, numbers
+from openpyxl.styles import Font, Alignment, Border, Side, PatternFill
 from openpyxl.utils import get_column_letter
-from copy import copy
 
 OUTPUT_FILE = '/projects/sandbox/Entrega_Caso2_Bancolombia.xlsx'
-
 wb = openpyxl.Workbook()
 
-# ============================================================
-# STYLES
-# ============================================================
-thin_border = Border(
-    left=Side(style='thin'), right=Side(style='thin'),
-    top=Side(style='thin'), bottom=Side(style='thin')
-)
-header_font = Font(bold=True, size=11, color='FFFFFF')
-header_fill = PatternFill(start_color='4472C4', end_color='4472C4', fill_type='solid')
-critical_fill = PatternFill(start_color='92D050', end_color='92D050', fill_type='solid')
-title_font = Font(bold=True, size=14)
-subtitle_font = Font(bold=True, size=12)
+# ---------- ESTILOS ----------
+thin = Side(style='thin')
+border = Border(left=thin, right=thin, top=thin, bottom=thin)
+hfont = Font(bold=True, size=11, color='FFFFFF')
+hfill = PatternFill('solid', fgColor='4472C4')
+crit_fill = PatternFill('solid', fgColor='92D050')
+var_fill = PatternFill('solid', fgColor='FFFF00')
+node_fill = PatternFill('solid', fgColor='D9E1F2')
+title_font = Font(bold=True, size=14, color='1F3864')
+sub_font = Font(bold=True, size=12, color='1F3864')
+center = Alignment(horizontal='center', vertical='center', wrap_text=True)
+left = Alignment(horizontal='left', vertical='center', wrap_text=True)
+
+def H(cell):
+    cell.font = hfont; cell.fill = hfill; cell.alignment = center; cell.border = border
+
+def C(cell, ctr=True):
+    cell.border = border
+    cell.alignment = center if ctr else left
+
+def CR(cell):
+    cell.fill = crit_fill; cell.font = Font(bold=True); cell.border = border; cell.alignment = center
 
 
-def style_header(cell):
-    cell.font = header_font
-    cell.fill = header_fill
-    cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
-    cell.border = thin_border
-
-def style_cell(cell, center=True):
-    cell.border = thin_border
-    cell.alignment = Alignment(horizontal='center' if center else 'left', vertical='center', wrap_text=True)
-
-def style_critical(cell):
-    cell.fill = critical_fill
-    cell.font = Font(bold=True)
-    cell.border = thin_border
-    cell.alignment = Alignment(horizontal='center', vertical='center')
-
-# ============================================================
-# DATA (for reference in building formulas)
-# ============================================================
+# ---------- DATOS DEL CASO ----------
+# (Act, Descripcion, Predecesores_texto, d_normal, d_acelerado, Costo_normal, Costo_acelerado)
 activities = [
-    ('A', 'Seleccion Lugar de Oficina de Microcreditos', '-', 4, 2, 200000000, 400000000),
-    ('B', 'Elaboracion Plan Organizacional y Presupuestal', '-', 6, 3, 150000000, 300000000),
-    ('C', 'Recursos humanos Requerimientos de Personal', 'B', 4, 2, 70000000, 140000000),
-    ('D', 'Recursos Fisicos Disenos de la oficina', 'A,C', 5, 3, 12000000, 24000000),
-    ('E', 'Recursos Fisicos Construccion de interiores', 'D', 9, 4, 25000000, 50000000),
-    ('F', 'Rec. humanos Seleccionar Personal a transferir', 'C', 3, 2, 12000000, 24000000),
-    ('G', 'Recursos humanos Contratar nuevos empleados', 'F', 5, 3, 15000000, 30000000),
-    ('H', 'Sistemas Asignar Claves', 'F', 3, 2, 3000000, 6000000),
-    ('I', 'Tesoreria Apartar recursos segun presupuesto', 'B', 6, 3, 12000000, 24000000),
-    ('J', 'Recursos humanos Capacitar nuevo personal', 'E,G', 4, 2, 8000000, 16000000),
-    ('K', 'Recursos Fisicos Elaboracion de publicidad', 'I', 2, 1, 25000000, 50000000),
-    ('L', 'Recursos Fisicos Llevar publicidad a medios', 'K', 3, 2, 12000000, 24000000),
+    ('A', 'Seleccion lugar de oficina de microcreditos', '-', 4, 2, 200000000, 400000000),
+    ('B', 'Elaboracion plan organizacional y presupuestal', '-', 6, 3, 150000000, 300000000),
+    ('C', 'Recursos humanos: requerimientos de personal', 'B', 4, 2, 70000000, 140000000),
+    ('D', 'Recursos fisicos: disenos de la oficina', 'A,C', 5, 3, 12000000, 24000000),
+    ('E', 'Recursos fisicos: construccion de interiores', 'D', 9, 4, 25000000, 50000000),
+    ('F', 'Recursos humanos: seleccionar personal a transferir', 'C', 3, 2, 12000000, 24000000),
+    ('G', 'Recursos humanos: contratar nuevos empleados', 'F', 5, 3, 15000000, 30000000),
+    ('H', 'Sistemas: asignar claves', 'F', 3, 2, 3000000, 6000000),
+    ('I', 'Tesoreria: apartar recursos segun presupuesto', 'B', 6, 3, 12000000, 24000000),
+    ('J', 'Recursos humanos: capacitar nuevo personal', 'E,G', 4, 2, 8000000, 16000000),
+    ('K', 'Recursos fisicos: elaboracion de publicidad', 'I', 2, 1, 25000000, 50000000),
+    ('L', 'Recursos fisicos: llevar publicidad a medios', 'K', 3, 2, 12000000, 24000000),
     ('M', 'Asignacion de responsabilidades', 'J', 2, 1, 2000000, 4000000),
     ('N', 'Inauguracion nueva oficina', 'M,H,I', 1, 1, 16000000, 32000000),
 ]
 n = len(activities)
-act_names = [a[0] for a in activities]
+names = [a[0] for a in activities]
+pred_map = {a[0]: ([] if a[2] == '-' else a[2].split(',')) for a in activities}
+succ_map = {x: [] for x in names}
+for a, ps in pred_map.items():
+    for p in ps:
+        succ_map[p].append(a)
 
+def drow(x): return names.index(x) + 3     # fila en DATOS (encabezado fila 2, A en 3)
+def crow(x): return names.index(x) + 4     # fila en CPM (encabezado fila 3, A en 4)
+def srow(x): return names.index(x) + 4     # fila en Solver (encabezado fila 3, A en 4)
 
-# Predecessor map (activity letter -> list of predecessor letters)
-pred_map = {
-    'A': [], 'B': [], 'C': ['B'], 'D': ['A','C'], 'E': ['D'],
-    'F': ['C'], 'G': ['F'], 'H': ['F'], 'I': ['B'],
-    'J': ['E','G'], 'K': ['I'], 'L': ['K'], 'M': ['J'], 'N': ['M','H','I']
-}
-# Successor map
-succ_map = {a: [] for a in act_names}
-for act, preds in pred_map.items():
-    for p in preds:
-        succ_map[p].append(act)
-
-# Row index (1-based in Excel, data starts row 3 for act A)
-def data_row(act_letter):
-    """Row in DATOS sheet for given activity"""
-    return act_names.index(act_letter) + 3  # row 3 = A, row 4 = B, etc.
-
-def cpm_row(act_letter):
-    """Row in CPM sheet for given activity"""
-    return act_names.index(act_letter) + 4  # row 4 = A, row 5 = B, etc.
-
-def solver_row(act_letter):
-    """Row in Solver sheets for given activity"""
-    return act_names.index(act_letter) + 4  # row 4 = A
 
 # ============================================================
-# SHEET 1: DATOS CASO 2
+# HOJA: PORTADA
 # ============================================================
-ws = wb.active
-ws.title = 'DATOS CASO 2'
-ws.column_dimensions['A'].width = 12
-ws.column_dimensions['B'].width = 50
-ws.column_dimensions['C'].width = 16
-ws.column_dimensions['D'].width = 18
-ws.column_dimensions['E'].width = 20
-ws.column_dimensions['F'].width = 20
-ws.column_dimensions['G'].width = 20
+wsp = wb.active
+wsp.title = 'PORTADA'
+for col in 'ABCDEFGHI':
+    wsp.column_dimensions[col].width = 13
+wsp.merge_cells('A2:I3')
+wsp['A2'] = 'POLITECNICO GRANCOLOMBIANO\nModelos para la Toma de Decisiones'
+wsp['A2'].font = Font(bold=True, size=16, color='1F3864'); wsp['A2'].alignment = center
+wsp.merge_cells('A7:I8')
+wsp['A7'] = 'ENTREGA PREVIA 2 - SEMANA 7\nCASO 2: TRASLADO DE OFICINA BANCOLOMBIA A IPIALES'
+wsp['A7'].font = Font(bold=True, size=13, color='C00000'); wsp['A7'].alignment = center
+wsp.merge_cells('A10:I10')
+wsp['A10'] = 'Unidad 3 - Aplicaciones de Programacion Lineal, Modelo de Transbordo y Analisis de Sensibilidad'
+wsp['A10'].alignment = center; wsp['A10'].font = Font(italic=True, size=11)
+wsp.merge_cells('A12:I12')
+wsp['A12'] = 'Metodologia aplicada: Modelo de Red / Transbordo + CPM (AON)'
+wsp['A12'].alignment = center; wsp['A12'].font = Font(bold=True, size=11)
+wsp['B15'] = 'INTEGRANTES DEL GRUPO'; wsp['B15'].font = sub_font
+integrantes = ['Diana Caterine Forero Arciniegas', 'Maria Teresa Acosta Trujillo',
+               'Juan Pablo Leon Quiroga', 'Brigitte Alexandra Aragon',
+               'Jenny Fernanda Guarin Alvarez']
+for i, nm in enumerate(integrantes):
+    wsp.cell(row=16+i, column=2, value=nm)
+wsp['B23'] = 'DOCENTE'; wsp['B23'].font = sub_font
+wsp['B24'] = 'Nathalia Meneses Goyes'
+wsp['E23'] = 'ASIGNATURA'; wsp['E23'].font = sub_font
+wsp['E24'] = 'Modelos de Toma de Decisiones'
+wsp['B27'] = 'ANO: 2025'; wsp['B27'].font = Font(bold=True)
 
-ws.merge_cells('A1:G1')
-ws['A1'] = 'LISTA DE ACTIVIDADES - CASO 2: TRASLADO OFICINA BANCOLOMBIA A IPIALES'
-ws['A1'].font = title_font
-ws['A1'].alignment = Alignment(horizontal='center')
 
-headers = ['ACTIVIDAD', 'DESCRIPCION', 'PREDECESORES', 'TIEMPO NORMAL\n(semanas)',
-           'TIEMPO ACELERADO\n(semanas)', 'COSTO NORMAL\n(COP)', 'COSTO ACELERADO\n(COP)']
-for col, h in enumerate(headers, 1):
-    cell = ws.cell(row=2, column=col, value=h)
-    style_header(cell)
-
+# ============================================================
+# HOJA: DATOS CASO 2
+# ============================================================
+wsd = wb.create_sheet('DATOS CASO 2')
+widths = {'A': 11, 'B': 50, 'C': 14, 'D': 16, 'E': 18, 'F': 20, 'G': 20}
+for c, w in widths.items():
+    wsd.column_dimensions[c].width = w
+wsd.merge_cells('A1:G1')
+wsd['A1'] = 'LISTA DE ACTIVIDADES - CASO 2: TRASLADO OFICINA BANCOLOMBIA A IPIALES'
+wsd['A1'].font = title_font; wsd['A1'].alignment = center
+heads = ['ACTIVIDAD', 'DESCRIPCION', 'PREDECESORES', 'TIEMPO NORMAL\n(semanas)',
+         'TIEMPO ACELERADO\n(semanas)', 'COSTO NORMAL\n(COP)', 'COSTO ACELERADO\n(COP)']
+for i, h in enumerate(heads, 1):
+    H(wsd.cell(row=2, column=i, value=h))
 for i, act in enumerate(activities):
-    row = i + 3
-    for col, val in enumerate(act, 1):
-        cell = ws.cell(row=row, column=col, value=val)
-        style_cell(cell, center=(col != 2))
-        if col >= 6:
+    r = i + 3
+    for j, val in enumerate(act, 1):
+        cell = wsd.cell(row=r, column=j, value=val)
+        C(cell, ctr=(j != 2))
+        if j >= 6:
             cell.number_format = '$#,##0'
+# Nota fuente
+wsd.cell(row=n+4, column=1, value='Fuente: Archivo "04 Datos Caso 2.xlsx", Hoja DATOS CASO 2.').font = Font(italic=True, size=9)
 
 
 # ============================================================
-# SHEET 2: SOLUCION 2 - CPM y Ki (WITH FORMULAS)
+# HOJA: RESPUESTAS (resumen)
+# ============================================================
+wsr = wb.create_sheet('Respuestas Caso 2')
+wsr.column_dimensions['A'].width = 5
+wsr.column_dimensions['B'].width = 52
+wsr.column_dimensions['C'].width = 38
+wsr.column_dimensions['D'].width = 28
+wsr.column_dimensions['E'].width = 70
+wsr.merge_cells('A1:E1')
+wsr['A1'] = 'HOJA DE RESPUESTAS - CASO 2 (ESCENARIO 7)'
+wsr['A1'].font = title_font; wsr['A1'].alignment = center
+for i, h in enumerate(['#', 'Pregunta', 'Resultado', 'Hoja de solucion', 'Analisis'], 1):
+    H(wsr.cell(row=2, column=i, value=h))
+filas = [
+    ('1', 'Diagrama de red AON con relaciones de precedencia', 'Red AON de 14 actividades (A-N)', 'SOLUCION 1 - Diagrama AON',
+     'Se construye el diagrama AON. Cada nodo muestra ES, EF, LS, LF y holgura. Las actividades criticas se resaltan en verde.'),
+    ('2', 'Modelo de red: ES, EF, LS, LF, holgura, ruta critica y Ki', 'T = 31 semanas (formulado)', 'SOLUCION 2 - CPM y Ki',
+     'Todo formulado. Recorrido hacia adelante (ES, EF) y hacia atras (LS, LF). Holgura = LS-ES. Ki = costo marginal de aceleracion por semana.'),
+    ('3', 'Actividades criticas y duracion de cada ruta', 'Ruta critica B-C-D-E-J-M-N = 31 sem', 'SOLUCION 3 - Ruta Critica',
+     'Actividades criticas: B, C, D, E, J, M, N (holgura 0). Se listan las 6 rutas con su duracion. La critica es la ruta mas larga.'),
+    ('4', 'Modelo lineal algebraico (enfoque de red/transbordo) para T<=28', 'min Z = Sum(Ki*xi)', 'SOLUCION 4 - Modelo Transbordo',
+     'Se modela el proyecto como una RED de eventos (nodos) y actividades (arcos). Variables: tiempos de evento ti + reducciones xi. Conservacion de flujo y restricciones de arco.'),
+    ('5', 'Solver: acelerar el proyecto a 28 semanas', 'Z = $10.000.000 (xM=1, xJ=2)', 'SOLUCION 5 - Solver 28 sem',
+     'Costo minimo de aceleracion $10.000.000 para terminar en 28 semanas. Se reducen M (1 sem) y J (2 sem), las de menor Ki en la ruta critica.'),
+    ('6', 'Solver: maxima aceleracion con presupuesto <= $640.000.000', 'T=16 sem, costo $546.000.000', 'SOLUCION 6 - Solver Ppto 640M',
+     'Con el presupuesto se acelera el proyecto al maximo posible: 16 semanas. Costo $546.000.000, remanente $94.000.000. Se aceleran todas las actividades a su limite.'),
+]
+for i, f in enumerate(filas):
+    r = i + 3
+    for j, val in enumerate(f, 1):
+        C(wsr.cell(row=r, column=j, value=val), ctr=(j == 1))
+
+
+# ============================================================
+# HOJA: SOLUCION 2 - CPM y Ki  (TODO FORMULADO)
 # ============================================================
 ws2 = wb.create_sheet('SOLUCION 2 - CPM y Ki')
-ws2.column_dimensions['A'].width = 5
-ws2.column_dimensions['B'].width = 45
-ws2.column_dimensions['C'].width = 14
-ws2.column_dimensions['D'].width = 14
-ws2.column_dimensions['E'].width = 12
-ws2.column_dimensions['F'].width = 12
-ws2.column_dimensions['G'].width = 12
-ws2.column_dimensions['H'].width = 12
-ws2.column_dimensions['I'].width = 14
-ws2.column_dimensions['J'].width = 12
-ws2.column_dimensions['K'].width = 18
-
+w2 = {'A': 6, 'B': 46, 'C': 12, 'D': 12, 'E': 9, 'F': 9, 'G': 9, 'H': 9, 'I': 11, 'J': 11, 'K': 18}
+for c, w in w2.items():
+    ws2.column_dimensions[c].width = w
 ws2.merge_cells('A1:K1')
-ws2['A1'] = '2. CPM: ES, EF, LS, LF, HOLGURA, RUTA CRITICA y Ki (TODO FORMULADO)'
-ws2['A1'].font = title_font
-
-ws2['A2'] = 'Duracion del proyecto (T):'
-ws2['A2'].font = subtitle_font
-# T = MAX of all EF values (will be in col F rows 4-17)
-ws2['E2'] = '=MAX(F4:F17)'
-ws2['E2'].font = subtitle_font
-ws2['F2'] = 'semanas'
-
-cpm_headers = ['Act', 'Descripcion', 'd_normal', 'd_crash', 'ES', 'EF', 'LS', 'LF',
-               'Holgura', 'Critica?', 'Ki (COP/sem)']
-for col, h in enumerate(cpm_headers, 1):
-    cell = ws2.cell(row=3, column=col, value=h)
-    style_header(cell)
-
-# Fill CPM data with FORMULAS
+ws2['A1'] = '2. MODELO DE RED CPM/AON: ES, EF, LS, LF, HOLGURA, RUTA CRITICA y Ki'
+ws2['A1'].font = title_font; ws2['A1'].alignment = center
+ws2['A2'] = 'DURACION DEL PROYECTO (T):'; ws2['A2'].font = sub_font
+ws2['D2'] = '=MAX(F4:F17)'; ws2['D2'].font = sub_font; ws2['D2'].alignment = center
+ws2['E2'] = 'semanas'
+hd = ['Act', 'Descripcion', 'd normal', 'd acel.', 'ES', 'EF', 'LS', 'LF', 'Holgura', 'Critica', 'Ki (COP/sem)']
+for i, h in enumerate(hd, 1):
+    H(ws2.cell(row=3, column=i, value=h))
 for i, act in enumerate(activities):
-    row = i + 4  # row 4 = A
-    act_letter = act[0]
-    dr = data_row(act_letter)  # row in DATOS sheet
-    
-    # Col A: Activity name (reference DATOS)
-    ws2.cell(row=row, column=1, value=f"='DATOS CASO 2'!A{dr}")
-    style_cell(ws2.cell(row=row, column=1))
-    
-    # Col B: Description (reference DATOS)
-    ws2.cell(row=row, column=2, value=f"='DATOS CASO 2'!B{dr}")
-    style_cell(ws2.cell(row=row, column=2), center=False)
-    
-    # Col C: d_normal (reference DATOS col D)
-    ws2.cell(row=row, column=3, value=f"='DATOS CASO 2'!D{dr}")
-    style_cell(ws2.cell(row=row, column=3))
-    
-    # Col D: d_crash (reference DATOS col E)
-    ws2.cell(row=row, column=4, value=f"='DATOS CASO 2'!E{dr}")
-    style_cell(ws2.cell(row=row, column=4))
-    
-    # Col E: ES (Early Start) = MAX(EF of predecessors), or 0 if no predecessors
-    preds = pred_map[act_letter]
-    if not preds:
-        ws2.cell(row=row, column=5, value=0)
-    elif len(preds) == 1:
-        pred_r = cpm_row(preds[0])
-        ws2.cell(row=row, column=5, value=f'=F{pred_r}')
+    r = i + 4
+    x = act[0]; dr = drow(x)
+    C(ws2.cell(row=r, column=1, value=f"='DATOS CASO 2'!A{dr}"))
+    C(ws2.cell(row=r, column=2, value=f"='DATOS CASO 2'!B{dr}"), ctr=False)
+    C(ws2.cell(row=r, column=3, value=f"='DATOS CASO 2'!D{dr}"))
+    C(ws2.cell(row=r, column=4, value=f"='DATOS CASO 2'!E{dr}"))
+    # ES = MAX(EF predecesores) o 0
+    ps = pred_map[x]
+    if not ps:
+        ws2.cell(row=r, column=5, value=0)
+    elif len(ps) == 1:
+        ws2.cell(row=r, column=5, value=f'=F{crow(ps[0])}')
     else:
-        refs = ','.join([f'F{cpm_row(p)}' for p in preds])
-        ws2.cell(row=row, column=5, value=f'=MAX({refs})')
-    style_cell(ws2.cell(row=row, column=5))
-    
-    # Col F: EF (Early Finish) = ES + d_normal
-    ws2.cell(row=row, column=6, value=f'=E{row}+C{row}')
-    style_cell(ws2.cell(row=row, column=6))
-    
-    # Col G: LS (Late Start) = LF - d_normal
-    ws2.cell(row=row, column=7, value=f'=H{row}-C{row}')
-    style_cell(ws2.cell(row=row, column=7))
-    
-    # Col H: LF (Late Finish) = MIN(LS of successors), or T if terminal
-    succs = succ_map[act_letter]
-    if not succs:
-        # Terminal activity: LF = T (project duration in E2)
-        ws2.cell(row=row, column=8, value=f'=$E$2')
-    elif len(succs) == 1:
-        succ_r = cpm_row(succs[0])
-        ws2.cell(row=row, column=8, value=f'=G{succ_r}')
+        ws2.cell(row=r, column=5, value='=MAX(' + ','.join(f'F{crow(p)}' for p in ps) + ')')
+    C(ws2.cell(row=r, column=5))
+    C(ws2.cell(row=r, column=6, value=f'=E{r}+C{r}'))            # EF = ES + d
+    C(ws2.cell(row=r, column=7, value=f'=H{r}-C{r}'))            # LS = LF - d
+    ss = succ_map[x]
+    if not ss:
+        ws2.cell(row=r, column=8, value='=$D$2')                # LF = T (terminal)
+    elif len(ss) == 1:
+        ws2.cell(row=r, column=8, value=f'=G{crow(ss[0])}')
     else:
-        refs = ','.join([f'G{cpm_row(s)}' for s in succs])
-        ws2.cell(row=row, column=8, value=f'=MIN({refs})')
-    style_cell(ws2.cell(row=row, column=8))
-    
-    # Col I: Holgura = LS - ES
-    ws2.cell(row=row, column=9, value=f'=G{row}-E{row}')
-    style_cell(ws2.cell(row=row, column=9))
-    
-    # Col J: Critica? = IF(H=0, "SI", "No")
-    ws2.cell(row=row, column=10, value=f'=IF(I{row}=0,"SI","No")')
-    style_cell(ws2.cell(row=row, column=10))
-    
-    # Col K: Ki = (Costo_Crash - Costo_Normal) / (d_normal - d_crash)
-    # Handle division by zero for activity N
-    ws2.cell(row=row, column=11, 
-             value=f"=IF(C{row}-D{row}=0,0,('DATOS CASO 2'!G{dr}-'DATOS CASO 2'!F{dr})/(C{row}-D{row}))")
-    style_cell(ws2.cell(row=row, column=11))
-    ws2.cell(row=row, column=11).number_format = '$#,##0'
+        ws2.cell(row=r, column=8, value='=MIN(' + ','.join(f'G{crow(s)}' for s in ss) + ')')
+    C(ws2.cell(row=r, column=8))
+    C(ws2.cell(row=r, column=9, value=f'=G{r}-E{r}'))            # Holgura = LS - ES
+    C(ws2.cell(row=r, column=10, value=f'=IF(I{r}=0,"SI","No")'))
+    # Ki = (Cacel - Cnormal)/(dnormal - dacel)
+    ws2.cell(row=r, column=11, value=f"=IF(C{r}-D{r}=0,0,('DATOS CASO 2'!G{dr}-'DATOS CASO 2'!F{dr})/(C{r}-D{r}))")
+    C(ws2.cell(row=r, column=11)); ws2.cell(row=r, column=11).number_format = '$#,##0'
 
 
-# Formulas explanation
-row_f = n + 6
-ws2.cell(row=row_f, column=1, value='FORMULAS UTILIZADAS:').font = subtitle_font
-ws2.cell(row=row_f+1, column=1, value='ES(i) = MAX{ EF(j) } para todo predecesor j de i  (si no tiene predecesores, ES=0)')
-ws2.cell(row=row_f+2, column=1, value='EF(i) = ES(i) + d_normal(i)')
-ws2.cell(row=row_f+3, column=1, value='LF(i) = MIN{ LS(j) } para todo sucesor j de i  (si es terminal, LF=T)')
-ws2.cell(row=row_f+4, column=1, value='LS(i) = LF(i) - d_normal(i)')
-ws2.cell(row=row_f+5, column=1, value='Holgura H(i) = LS(i) - ES(i)')
-ws2.cell(row=row_f+6, column=1, value='Ki = (Costo_Acelerado - Costo_Normal) / (d_normal - d_acelerado)  [COP/semana]')
-ws2.cell(row=row_f+7, column=1, value='Actividad Critica: aquella donde Holgura = 0')
+# Resaltar criticas con formato condicional (verde) en col A:K
+from openpyxl.formatting.rule import FormulaRule
+ws2.conditional_formatting.add('A4:K17',
+    FormulaRule(formula=['$I4=0'], fill=crit_fill, font=Font(bold=True)))
+# Notas de formulas
+fr = n + 6
+ws2.cell(row=fr, column=1, value='FORMULAS (recorrido de red):').font = sub_font
+notas2 = [
+    'ES(i) = MAX{ EF(j) } de todos los predecesores j ; si no tiene, ES=0  (recorrido hacia adelante)',
+    'EF(i) = ES(i) + d_normal(i)',
+    'LF(i) = MIN{ LS(j) } de todos los sucesores j ; si es terminal, LF = T  (recorrido hacia atras)',
+    'LS(i) = LF(i) - d_normal(i)',
+    'Holgura H(i) = LS(i) - ES(i) = LF(i) - EF(i)',
+    'Ki = (Costo_acelerado - Costo_normal) / (d_normal - d_acelerado)  [COP por semana reducida]',
+    'Actividad CRITICA: holgura = 0. La ruta critica es la ruta mas larga de la red.',
+]
+for i, t in enumerate(notas2):
+    ws2.cell(row=fr+1+i, column=1, value=t)
+
 
 # ============================================================
-# SHEET 3: SOLUCION 3 - Ruta Critica
+# HOJA: SOLUCION 1 - Diagrama AON
+# ============================================================
+ws1 = wb.create_sheet('SOLUCION 1 - Diagrama AON')
+for col_i in range(1, 46):
+    ws1.column_dimensions[get_column_letter(col_i)].width = 5.5
+ws1.merge_cells('A1:AR1')
+ws1['A1'] = '1. DIAGRAMA DE RED - METODOLOGIA AON (Activity On Node)'
+ws1['A1'].font = title_font; ws1['A1'].alignment = center
+ws1.merge_cells('A2:AR2')
+ws1['A2'] = 'Estructura del nodo:  [ ES | Actividad (duracion) | EF ]  arriba  /  [ LS | Holgura | LF ]  abajo.  Verde = actividad critica.'
+ws1['A2'].font = Font(italic=True, size=10); ws1['A2'].alignment = left
+# posiciones (fila, col) por actividad (caja 3x2)
+pos = {'A': (6, 8), 'B': (14, 3), 'C': (14, 9), 'D': (10, 15), 'E': (10, 22),
+       'F': (18, 15), 'G': (18, 22), 'H': (22, 29), 'I': (24, 9), 'J': (14, 29),
+       'K': (24, 16), 'L': (24, 22), 'M': (14, 36), 'N': (14, 42)}
+for x, (r, c) in pos.items():
+    cr = crow(x)
+    # arriba: ES | Act (d) | EF   -> celda central muestra "A (4)" via formula
+    ws1.cell(row=r, column=c, value=f'=E{cr}')                          # ES (ref CPM)
+    ws1.cell(row=r, column=c+1, value=f'="{x} ("&C{cr}&")"')            # Act (duracion)
+    ws1.cell(row=r, column=c+2, value=f'=F{cr}')                        # EF
+    # abajo: LS | Holgura | LF
+    ws1.cell(row=r+1, column=c, value=f'=G{cr}')                        # LS
+    ws1.cell(row=r+1, column=c+1, value=f'=I{cr}')                      # Holgura
+    ws1.cell(row=r+1, column=c+2, value=f'=H{cr}')                      # LF
+    for dr2 in (0, 1):
+        for dc in range(3):
+            cell = ws1.cell(row=r+dr2, column=c+dc)
+            cell.border = border; cell.alignment = center
+            cell.font = Font(size=9, bold=(dc == 1))
+        # resaltar nodo critico (holgura 0) con formato condicional por nodo
+    rng = f'{get_column_letter(c)}{r}:{get_column_letter(c+2)}{r+1}'
+    ws1.conditional_formatting.add(rng,
+        FormulaRule(formula=[f'${get_column_letter(c+1)}${r+1}=0'], fill=crit_fill))
+
+
+# Relaciones de precedencia (arcos) y leyenda
+ws1.cell(row=29, column=1, value='RELACIONES DE PRECEDENCIA (arcos de la red):').font = sub_font
+rel = 'INICIO->A; INICIO->B; B->C; B->I; A,C->D; C->F; D->E; F->G; F->H; E,G->J; I->K; K->L; J->M; M,H,I->N->FIN'
+ws1.cell(row=30, column=1, value=rel)
+ws1.cell(row=32, column=1, value='LEYENDA DEL NODO:').font = sub_font
+ws1.cell(row=33, column=1, value='ES'); ws1.cell(row=33, column=2, value='Act (d)'); ws1.cell(row=33, column=3, value='EF')
+ws1.cell(row=34, column=1, value='LS'); ws1.cell(row=34, column=2, value='Holgura'); ws1.cell(row=34, column=3, value='LF')
+for rr in (33, 34):
+    for cc in (1, 2, 3):
+        ws1.cell(row=rr, column=cc).border = border
+        ws1.cell(row=rr, column=cc).alignment = center
+ws1.cell(row=36, column=1, value='RUTA CRITICA: B -> C -> D -> E -> J -> M -> N  =  31 semanas').font = Font(bold=True, color='C00000')
+
+
+# ============================================================
+# HOJA: SOLUCION 3 - Ruta Critica
 # ============================================================
 ws3 = wb.create_sheet('SOLUCION 3 - Ruta Critica')
 for c in 'ABCDEFGH':
-    ws3.column_dimensions[c].width = 16
-
+    ws3.column_dimensions[c].width = 17
 ws3.merge_cells('A1:H1')
-ws3['A1'] = '3. ACTIVIDADES CRITICAS Y DURACION DE CADA RUTA'
-ws3['A1'].font = title_font
-
-ws3['A3'] = 'RUTA CRITICA (actividades con Holgura = 0):'
-ws3['A3'].font = subtitle_font
-
-# Reference critical activities from CPM sheet
-crit_acts = ['B','C','D','E','J','M','N']
-for col, a in enumerate(crit_acts, 1):
-    cell = ws3.cell(row=4, column=col, value=a)
-    style_critical(cell)
-
-ws3['A5'] = 'Duracion ruta critica:'
-ws3['B5'] = '=SUM(6,4,5,9,4,2,1)'
-ws3['C5'] = 'semanas (B(6)+C(4)+D(5)+E(9)+J(4)+M(2)+N(1))'
-
-ws3['A7'] = 'TODAS LAS RUTAS DEL PROYECTO:'
-ws3['A7'].font = subtitle_font
-
-route_headers = ['#', 'Ruta', '', '', '', '', 'Duracion (sem)', 'Critica?']
-for col, h in enumerate(route_headers, 1):
-    cell = ws3.cell(row=8, column=col, value=h)
-    style_header(cell)
-
-routes_data = [
-    (1, 'A - D - E - J - M - N', '=4+5+9+4+2+1', 'No'),
-    (2, 'B - C - D - E - J - M - N', '=6+4+5+9+4+2+1', 'SI (CRITICA)'),
-    (3, 'B - C - F - G - J - M - N', '=6+4+3+5+4+2+1', 'No'),
-    (4, 'B - C - F - H - N', '=6+4+3+3+1', 'No'),
-    (5, 'B - I - K - L', '=6+6+2+3', 'No'),
-    (6, 'B - I - N', '=6+6+1', 'No'),
+ws3['A1'] = '3. ACTIVIDADES CRITICAS Y DURACION DE CADA RUTA DEL PROYECTO'
+ws3['A1'].font = title_font; ws3['A1'].alignment = center
+ws3['A3'] = 'ACTIVIDADES CRITICAS (holgura = 0):'; ws3['A3'].font = sub_font
+for i, x in enumerate(['B', 'C', 'D', 'E', 'J', 'M', 'N']):
+    CR(ws3.cell(row=4, column=i+1, value=x))
+ws3['A6'] = 'TODAS LAS RUTAS (duracion = suma de duraciones normales, formulada desde CPM):'
+ws3['A6'].font = sub_font
+for i, h in enumerate(['#', 'Ruta (secuencia de actividades)', '', '', '', '', 'Duracion (sem)', 'Critica'], 1):
+    H(ws3.cell(row=7, column=i, value=h))
+rutas = [
+    (1, ['A', 'D', 'E', 'J', 'M', 'N']),
+    (2, ['B', 'C', 'D', 'E', 'J', 'M', 'N']),
+    (3, ['B', 'C', 'F', 'G', 'J', 'M', 'N']),
+    (4, ['B', 'C', 'F', 'H', 'N']),
+    (5, ['B', 'I', 'K', 'L']),
+    (6, ['B', 'I', 'N']),
 ]
-for i, (num, route, dur_formula, crit) in enumerate(routes_data):
-    row = 9 + i
-    ws3.cell(row=row, column=1, value=num)
-    style_cell(ws3.cell(row=row, column=1))
-    ws3.merge_cells(start_row=row, start_column=2, end_row=row, end_column=6)
-    ws3.cell(row=row, column=2, value=route)
-    style_cell(ws3.cell(row=row, column=2), center=False)
-    ws3.cell(row=row, column=7, value=dur_formula)
-    style_cell(ws3.cell(row=row, column=7))
-    ws3.cell(row=row, column=8, value=crit)
-    style_cell(ws3.cell(row=row, column=8))
-    if 'SI' in crit:
-        style_critical(ws3.cell(row=row, column=8))
+for i, (num, ruta) in enumerate(rutas):
+    r = 8 + i
+    C(ws3.cell(row=r, column=1, value=num))
+    ws3.merge_cells(start_row=r, start_column=2, end_row=r, end_column=6)
+    C(ws3.cell(row=r, column=2, value=' -> '.join(ruta)), ctr=False)
+    dur_formula = '=' + '+'.join(f"'SOLUCION 2 - CPM y Ki'!C{crow(a)}" for a in ruta)  # suma d_normal desde CPM
+    C(ws3.cell(row=r, column=7, value=dur_formula))
+    # critica si la duracion == T (D2 de CPM)
+    C(ws3.cell(row=r, column=8, value=f"=IF(G{r}='SOLUCION 2 - CPM y Ki'!$D$2,\"SI (CRITICA)\",\"No\")"))
+ws3.cell(row=15, column=1, value='ANALISIS:').font = sub_font
+ws3.cell(row=16, column=1, value='La ruta mas larga (31 sem) es la RUTA CRITICA: B-C-D-E-J-M-N. Determina la duracion minima del proyecto.')
+ws3.cell(row=17, column=1, value='Las actividades A, F, G, H, I, K, L tienen holgura positiva: pueden retrasarse sin afectar la fecha final.')
 
 
 # ============================================================
-# SHEET 4: SOLUCION 4 - Modelo Algebraico
+# HOJA: SOLUCION 4 - Modelo de Transbordo / Red (algebraico)
 # ============================================================
-ws4 = wb.create_sheet('SOLUCION 4 - Modelo Algebraico')
-ws4.column_dimensions['A'].width = 80
+ws4 = wb.create_sheet('SOLUCION 4 - Modelo Transbordo')
+w4 = {'A': 16, 'B': 22, 'C': 22, 'D': 14, 'E': 18, 'F': 16, 'G': 16}
+for c, w in w4.items():
+    ws4.column_dimensions[c].width = w
+ws4.merge_cells('A1:G1')
+ws4['A1'] = '4. MODELO LINEAL - ENFOQUE DE RED / TRANSBORDO (Aceleracion del proyecto a 28 semanas)'
+ws4['A1'].font = title_font; ws4['A1'].alignment = center
 
-ws4.merge_cells('A1:A1')
-ws4['A1'] = '4. MODELO LINEAL ALGEBRAICO - Aceleracion del Proyecto a 28 Semanas'
-ws4['A1'].font = title_font
+row = 3
+def put(txt, bold=False, color=None):
+    global row
+    cell = ws4.cell(row=row, column=1, value=txt)
+    if bold: cell.font = Font(bold=True, size=11, color=color or '1F3864')
+    row += 1
 
-texts = [
-    '',
-    'VARIABLES DE DECISION:',
-    'xi = semanas a reducir en la actividad i  (unidad: semanas),  0 <= xi <= Delta_i',
-    '     Delta_i = d_normal_i - d_acelerado_i  (maxima reduccion posible por actividad)',
-    'ti = tiempo de inicio de la actividad i (unidad: semanas desde inicio del proyecto)',
-    'T  = duracion total del proyecto (unidad: semanas)',
-    '',
-    'FUNCION OBJETIVO:',
-    'min Z = 100.000.000*xA + 50.000.000*xB + 35.000.000*xC + 6.000.000*xD + 5.000.000*xE',
-    '      + 12.000.000*xF + 7.500.000*xG + 3.000.000*xH + 4.000.000*xI + 4.000.000*xJ',
-    '      + 25.000.000*xK + 12.000.000*xL + 2.000.000*xM + 0*xN',
-    '',
-    'Es decir:  min Z = Sum(Ki * xi)  para i = A, B, ..., N',
-    '',
-    'RESTRICCIONES:',
-    '',
-    'R1 - Precedencias (para cada arco i->j del diagrama AON):',
-    '     tj >= ti + di - xi   (el sucesor no puede iniciar antes de que termine el predecesor)',
-    '',
-    '     tD >= tA + 4 - xA    (A precede a D)',
-    '     tC >= tB + 6 - xB    (B precede a C)',
-    '     tI >= tB + 6 - xB    (B precede a I)',
-    '     tD >= tC + 4 - xC    (C precede a D)',
-    '     tF >= tC + 4 - xC    (C precede a F)',
-    '     tE >= tD + 5 - xD    (D precede a E)',
-    '     tJ >= tE + 9 - xE    (E precede a J)',
-    '     tG >= tF + 3 - xF    (F precede a G)',
-    '     tH >= tF + 3 - xF    (F precede a H)',
-    '     tJ >= tG + 5 - xG    (G precede a J)',
-    '     tN >= tH + 3 - xH    (H precede a N)',
-    '     tK >= tI + 6 - xI    (I precede a K)',
-    '     tN >= tI + 6 - xI    (I precede a N)',
-    '     tM >= tJ + 4 - xJ    (J precede a M)',
-    '     tL >= tK + 2 - xK    (K precede a L)',
-    '     tN >= tM + 2 - xM    (M precede a N)',
-    '',
-    'R2 - Definicion de duracion total:',
-    '     T >= tN + dN - xN  =  tN + 1    (N es actividad terminal)',
-    '     T >= tL + dL - xL  =  tL + 3 - xL    (L es actividad terminal)',
-    '',
-    'R3 - Meta de aceleracion:',
-    '     T <= 28',
-    '',
-    'R4 - Limites de aceleracion:',
-    '     0 <= xA <= 2,  0 <= xB <= 3,  0 <= xC <= 2,  0 <= xD <= 2,  0 <= xE <= 5',
-    '     0 <= xF <= 1,  0 <= xG <= 2,  0 <= xH <= 1,  0 <= xI <= 3,  0 <= xJ <= 2',
-    '     0 <= xK <= 1,  0 <= xL <= 1,  0 <= xM <= 1,  xN = 0 (no puede acelerarse)',
-    '',
-    'R5 - No negatividad:',
-    '     ti >= 0 para toda i,   T >= 0',
+put('CONCEPTO (Escenario 6 - Modelo de transbordo):', bold=True)
+put('El proyecto se representa como una RED: un nodo ORIGEN (INICIO), nodos de TRANSBORDO (eventos intermedios)')
+put('y un nodo DESTINO (FIN). Cada ACTIVIDAD es un ARCO con una "longitud" igual a su duracion. En los nodos de')
+put('transbordo se cumple la conservacion: un evento ocurre solo cuando han terminado todas las actividades que llegan a el.')
+put('La RUTA CRITICA es la RUTA MAS LARGA de la red (la que define la duracion minima del proyecto).')
+put('Acelerar = reducir la longitud (duracion) de ciertos arcos pagando un costo Ki por semana, minimizando el costo total.')
+row += 1
+put('NODOS DE LA RED (eventos):', bold=True)
+
+
+# Tabla de nodos
+node_hdr_row = row
+for i, h in enumerate(['Nodo (evento)', 'Tipo', 'Descripcion'], 1):
+    H(ws4.cell(row=node_hdr_row, column=i, value=h))
+nodos = [
+    ('INICIO', 'ORIGEN', 'Arranque del proyecto (oferta = 1 unidad de flujo)'),
+    ('e_A ... e_M', 'TRANSBORDO', 'Eventos de finalizacion de cada actividad intermedia'),
+    ('FIN', 'DESTINO', 'Inauguracion (fin de N): demanda = 1 unidad de flujo'),
 ]
-for i, t in enumerate(texts):
-    ws4.cell(row=i+2, column=1, value=t)
-    if 'VARIABLES' in t or 'FUNCION' in t or 'RESTRICCIONES:' == t.strip() or 'R1' in t or 'R2' in t or 'R3' in t or 'R4' in t or 'R5' in t:
-        ws4.cell(row=i+2, column=1).font = Font(bold=True)
+for i, nd in enumerate(nodos):
+    r = node_hdr_row + 1 + i
+    for j, v in enumerate(nd, 1):
+        C(ws4.cell(row=r, column=j, value=v), ctr=(j != 3))
+row = node_hdr_row + len(nodos) + 2
 
-
-# ============================================================
-# SHEET 5: SOLUCION 5 - Solver 28 sem (WITH FORMULAS for Solver)
-# ============================================================
-ws5 = wb.create_sheet('SOLUCION 5 - Solver 28 sem')
-ws5.column_dimensions['A'].width = 5
-ws5.column_dimensions['B'].width = 45
-ws5.column_dimensions['C'].width = 12
-ws5.column_dimensions['D'].width = 12
-ws5.column_dimensions['E'].width = 12
-ws5.column_dimensions['F'].width = 18
-ws5.column_dimensions['G'].width = 16
-ws5.column_dimensions['H'].width = 14
-ws5.column_dimensions['I'].width = 12
-ws5.column_dimensions['J'].width = 12
-ws5.column_dimensions['K'].width = 18
-
-ws5.merge_cells('A1:K1')
-ws5['A1'] = '5. SOLVER - ACELERACION A 28 SEMANAS (min Z = costo de aceleracion)'
-ws5['A1'].font = title_font
-
-ws5['A2'] = 'Las celdas amarillas (columna G) son las VARIABLES DE DECISION para Solver'
-ws5['A2'].font = Font(italic=True, size=10)
-
-# Headers row 3
-headers5 = ['Act', 'Descripcion', 'd_i', 'd_min', 'Delta_i', 'Ki (COP/sem)',
-            'xi (VARIABLE)', 'd_efectiva', 'ti (inicio)', 'EF_i', 'Costo_i = Ki*xi']
-for col, h in enumerate(headers5, 1):
-    cell = ws5.cell(row=3, column=col, value=h)
-    style_header(cell)
-
-# Yellow fill for decision variables
-yellow_fill = PatternFill(start_color='FFFF00', end_color='FFFF00', fill_type='solid')
-
-# Data rows with FORMULAS
-for i, act in enumerate(activities):
-    row = i + 4
-    act_letter = act[0]
-    dr = data_row(act_letter)
-    cr = cpm_row(act_letter)
-    
-    # Col A: Activity
-    ws5.cell(row=row, column=1, value=act_letter)
-    style_cell(ws5.cell(row=row, column=1))
-    
-    # Col B: Description (formula ref to DATOS)
-    ws5.cell(row=row, column=2, value=f"='DATOS CASO 2'!B{dr}")
-    style_cell(ws5.cell(row=row, column=2), center=False)
-    
-    # Col C: d_normal (formula ref)
-    ws5.cell(row=row, column=3, value=f"='DATOS CASO 2'!D{dr}")
-    style_cell(ws5.cell(row=row, column=3))
-    
-    # Col D: d_crash (formula ref)
-    ws5.cell(row=row, column=4, value=f"='DATOS CASO 2'!E{dr}")
-    style_cell(ws5.cell(row=row, column=4))
-    
-    # Col E: Delta_i = d_normal - d_crash (FORMULA)
-    ws5.cell(row=row, column=5, value=f'=C{row}-D{row}')
-    style_cell(ws5.cell(row=row, column=5))
-    
-    # Col F: Ki (formula ref to CPM sheet)
-    ws5.cell(row=row, column=6, value=f"='SOLUCION 2 - CPM y Ki'!K{cr}")
-    style_cell(ws5.cell(row=row, column=6))
-    ws5.cell(row=row, column=6).number_format = '$#,##0'
-    
-    # Col G: xi - DECISION VARIABLE (initially 0, Solver changes this)
-    ws5.cell(row=row, column=7, value=0)
-    cell_g = ws5.cell(row=row, column=7)
-    style_cell(cell_g)
-    cell_g.fill = yellow_fill
-    cell_g.font = Font(bold=True)
-    
-    # Col H: d_efectiva = d_normal - xi (FORMULA)
-    ws5.cell(row=row, column=8, value=f'=C{row}-G{row}')
-    style_cell(ws5.cell(row=row, column=8))
-    
-    # Col I: ti (inicio) - computed by precedence formulas
-    preds = pred_map[act_letter]
-    if not preds:
-        ws5.cell(row=row, column=9, value=0)
-    elif len(preds) == 1:
-        pred_solver_r = solver_row(preds[0])
-        # ti = EF of predecessor = J column of predecessor
-        ws5.cell(row=row, column=9, value=f'=J{pred_solver_r}')
-    else:
-        refs = ','.join([f'J{solver_row(p)}' for p in preds])
-        ws5.cell(row=row, column=9, value=f'=MAX({refs})')
-    style_cell(ws5.cell(row=row, column=9))
-    
-    # Col J: EF_i = ti + d_efectiva (FORMULA)
-    ws5.cell(row=row, column=10, value=f'=I{row}+H{row}')
-    style_cell(ws5.cell(row=row, column=10))
-    
-    # Col K: Costo_i = Ki * xi (FORMULA)
-    ws5.cell(row=row, column=11, value=f'=F{row}*G{row}')
-    style_cell(ws5.cell(row=row, column=11))
-    ws5.cell(row=row, column=11).number_format = '$#,##0'
-
-
-# Summary cells for Solver
-sum_row = n + 5  # row 19
-ws5.cell(row=sum_row, column=1, value='RESULTADOS:').font = subtitle_font
-
-ws5.cell(row=sum_row+1, column=2, value='COSTO TOTAL ACELERACION (Z) = Sum(Ki*xi):')
-ws5.cell(row=sum_row+1, column=2).font = Font(bold=True)
-ws5.cell(row=sum_row+1, column=11, value=f'=SUM(K4:K{n+3})')
-ws5.cell(row=sum_row+1, column=11).number_format = '$#,##0'
-ws5.cell(row=sum_row+1, column=11).font = Font(bold=True, size=12)
-
-ws5.cell(row=sum_row+2, column=2, value='DURACION DEL PROYECTO (T) = MAX(EF_i):')
-ws5.cell(row=sum_row+2, column=2).font = Font(bold=True)
-ws5.cell(row=sum_row+2, column=11, value=f'=MAX(J4:J{n+3})')
-ws5.cell(row=sum_row+2, column=11).font = Font(bold=True, size=12)
-
-# Solver instructions
-sr = sum_row + 4
-ws5.cell(row=sr, column=1, value='CONFIGURACION DE SOLVER:').font = subtitle_font
-ws5.cell(row=sr+1, column=1, value='Objetivo:')
-ws5.cell(row=sr+1, column=2, value=f'Minimizar celda K{sum_row+1} (Costo Total Z)')
-ws5.cell(row=sr+2, column=1, value='Cambiando:')
-ws5.cell(row=sr+2, column=2, value=f'Celdas G4:G{n+3} (variables xi)')
-ws5.cell(row=sr+3, column=1, value='Restricciones:')
-ws5.cell(row=sr+3, column=2, value=f'K{sum_row+2} <= 28  (T <= 28 semanas)')
-ws5.cell(row=sr+4, column=2, value=f'G4:G{n+3} >= 0  (xi >= 0)')
-ws5.cell(row=sr+5, column=2, value=f'G4:G{n+3} <= E4:E{n+3}  (xi <= Delta_i)')
-
-# Precedence constraints for Solver
-ws5.cell(row=sr+6, column=2, value='Restricciones de precedencia (ya estan en las formulas de col I):')
-ws5.cell(row=sr+7, column=2, value='  Para cada actividad j con predecesor i: I_j >= J_i')
-ws5.cell(row=sr+8, column=2, value='  (Las formulas en columna I ya garantizan ti = MAX(EF predecesores))')
-ws5.cell(row=sr+9, column=1, value='Metodo:')
-ws5.cell(row=sr+9, column=2, value='Simplex LP (marcar "Asumir modelo lineal")')
-
-# Optimal solution note
-ws5.cell(row=sr+11, column=1, value='SOLUCION OPTIMA (despues de ejecutar Solver):').font = subtitle_font
-ws5.cell(row=sr+12, column=1, value='Escriba en las celdas amarillas los valores optimos:')
-ws5.cell(row=sr+13, column=2, value='xM = 1 (celda G16),  xJ = 2 (celda G13),  todas las demas = 0')
-ws5.cell(row=sr+14, column=2, value='Resultado: Z = $10.000.000 COP,  T = 28 semanas')
-ws5.cell(row=sr+15, column=2, value='Se reducen M (Ki=$2M/sem, la mas barata) y J (Ki=$4M/sem)')
-
-
-# ============================================================
-# SHEET 6: SOLUCION 6 - Solver Ppto 640M (WITH FORMULAS)
-# ============================================================
-ws6 = wb.create_sheet('SOLUCION 6 - Solver Ppto 640M')
-ws6.column_dimensions['A'].width = 5
-ws6.column_dimensions['B'].width = 45
-ws6.column_dimensions['C'].width = 12
-ws6.column_dimensions['D'].width = 12
-ws6.column_dimensions['E'].width = 12
-ws6.column_dimensions['F'].width = 18
-ws6.column_dimensions['G'].width = 16
-ws6.column_dimensions['H'].width = 14
-ws6.column_dimensions['I'].width = 12
-ws6.column_dimensions['J'].width = 12
-ws6.column_dimensions['K'].width = 18
-
-ws6.merge_cells('A1:K1')
-ws6['A1'] = '6. SOLVER - MAX ACELERACION CON PRESUPUESTO <= $640.000.000'
-ws6['A1'].font = title_font
-
-ws6['A2'] = 'Las celdas amarillas (columna G) son las VARIABLES DE DECISION para Solver'
-ws6['A2'].font = Font(italic=True, size=10)
-
-# Same headers
-for col, h in enumerate(headers5, 1):
-    cell = ws6.cell(row=3, column=col, value=h)
-    style_header(cell)
-
-# Data rows - same structure but different solver setup
-for i, act in enumerate(activities):
-    row = i + 4
-    act_letter = act[0]
-    dr = data_row(act_letter)
-    cr = cpm_row(act_letter)
-    
-    ws6.cell(row=row, column=1, value=act_letter)
-    style_cell(ws6.cell(row=row, column=1))
-    
-    ws6.cell(row=row, column=2, value=f"='DATOS CASO 2'!B{dr}")
-    style_cell(ws6.cell(row=row, column=2), center=False)
-    
-    ws6.cell(row=row, column=3, value=f"='DATOS CASO 2'!D{dr}")
-    style_cell(ws6.cell(row=row, column=3))
-    
-    ws6.cell(row=row, column=4, value=f"='DATOS CASO 2'!E{dr}")
-    style_cell(ws6.cell(row=row, column=4))
-    
-    ws6.cell(row=row, column=5, value=f'=C{row}-D{row}')
-    style_cell(ws6.cell(row=row, column=5))
-    
-    ws6.cell(row=row, column=6, value=f"='SOLUCION 2 - CPM y Ki'!K{cr}")
-    style_cell(ws6.cell(row=row, column=6))
-    ws6.cell(row=row, column=6).number_format = '$#,##0'
-    
-    # xi VARIABLE (initially 0)
-    ws6.cell(row=row, column=7, value=0)
-    cell_g = ws6.cell(row=row, column=7)
-    style_cell(cell_g)
-    cell_g.fill = yellow_fill
-    cell_g.font = Font(bold=True)
-    
-    ws6.cell(row=row, column=8, value=f'=C{row}-G{row}')
-    style_cell(ws6.cell(row=row, column=8))
-    
-    # ti (inicio)
-    preds = pred_map[act_letter]
-    if not preds:
-        ws6.cell(row=row, column=9, value=0)
-    elif len(preds) == 1:
-        pred_r = solver_row(preds[0])
-        ws6.cell(row=row, column=9, value=f'=J{pred_r}')
-    else:
-        refs = ','.join([f'J{solver_row(p)}' for p in preds])
-        ws6.cell(row=row, column=9, value=f'=MAX({refs})')
-    style_cell(ws6.cell(row=row, column=9))
-    
-    ws6.cell(row=row, column=10, value=f'=I{row}+H{row}')
-    style_cell(ws6.cell(row=row, column=10))
-    
-    ws6.cell(row=row, column=11, value=f'=F{row}*G{row}')
-    style_cell(ws6.cell(row=row, column=11))
-    ws6.cell(row=row, column=11).number_format = '$#,##0'
-
-
-# Summary for Solution 6
-sum_row6 = n + 5
-ws6.cell(row=sum_row6, column=1, value='RESULTADOS:').font = subtitle_font
-
-ws6.cell(row=sum_row6+1, column=2, value='COSTO TOTAL ACELERACION (Z) = Sum(Ki*xi):')
-ws6.cell(row=sum_row6+1, column=2).font = Font(bold=True)
-ws6.cell(row=sum_row6+1, column=11, value=f'=SUM(K4:K{n+3})')
-ws6.cell(row=sum_row6+1, column=11).number_format = '$#,##0'
-ws6.cell(row=sum_row6+1, column=11).font = Font(bold=True, size=12)
-
-ws6.cell(row=sum_row6+2, column=2, value='DURACION DEL PROYECTO (T) = MAX(EF_i):')
-ws6.cell(row=sum_row6+2, column=2).font = Font(bold=True)
-ws6.cell(row=sum_row6+2, column=11, value=f'=MAX(J4:J{n+3})')
-ws6.cell(row=sum_row6+2, column=11).font = Font(bold=True, size=12)
-
-ws6.cell(row=sum_row6+3, column=2, value='PRESUPUESTO MAXIMO:')
-ws6.cell(row=sum_row6+3, column=2).font = Font(bold=True)
-ws6.cell(row=sum_row6+3, column=11, value=640000000)
-ws6.cell(row=sum_row6+3, column=11).number_format = '$#,##0'
-
-ws6.cell(row=sum_row6+4, column=2, value='PRESUPUESTO RESTANTE:')
-ws6.cell(row=sum_row6+4, column=2).font = Font(bold=True)
-ws6.cell(row=sum_row6+4, column=11, value=f'=K{sum_row6+3}-K{sum_row6+1}')
-ws6.cell(row=sum_row6+4, column=11).number_format = '$#,##0'
-
-# Solver instructions
-sr6 = sum_row6 + 6
-ws6.cell(row=sr6, column=1, value='CONFIGURACION DE SOLVER:').font = subtitle_font
-ws6.cell(row=sr6+1, column=1, value='Objetivo:')
-ws6.cell(row=sr6+1, column=2, value=f'Minimizar celda K{sum_row6+2} (Duracion T)')
-ws6.cell(row=sr6+2, column=1, value='Cambiando:')
-ws6.cell(row=sr6+2, column=2, value=f'Celdas G4:G{n+3} (variables xi)')
-ws6.cell(row=sr6+3, column=1, value='Restricciones:')
-ws6.cell(row=sr6+3, column=2, value=f'K{sum_row6+1} <= 640000000  (presupuesto)')
-ws6.cell(row=sr6+4, column=2, value=f'G4:G{n+3} >= 0  (xi >= 0)')
-ws6.cell(row=sr6+5, column=2, value=f'G4:G{n+3} <= E4:E{n+3}  (xi <= Delta_i)')
-ws6.cell(row=sr6+6, column=1, value='Metodo:')
-ws6.cell(row=sr6+6, column=2, value='Simplex LP')
-
-# Optimal solution note
-ws6.cell(row=sr6+8, column=1, value='SOLUCION OPTIMA (despues de ejecutar Solver):').font = subtitle_font
-ws6.cell(row=sr6+9, column=1, value='Todas las actividades se aceleran al maximo (xi = Delta_i):')
-ws6.cell(row=sr6+10, column=2, value='xA=2, xB=3, xC=2, xD=2, xE=5, xF=1, xG=2, xH=1, xI=3, xJ=2, xK=1, xL=1, xM=1, xN=0')
-ws6.cell(row=sr6+11, column=2, value='Resultado: T = 16 semanas,  Costo = $546.000.000,  Remanente = $94.000.000')
-ws6.cell(row=sr6+12, column=2, value='El presupuesto de $640M es suficiente para acelerar TODO el proyecto al maximo posible.')
-
-
-# ============================================================
-# SHEET: SOLUCION 1 - Diagrama AON (visual in Excel)
-# ============================================================
-ws1 = wb.create_sheet('SOLUCION 1 - Diagrama AON')
-# Move to position after DATOS
-wb.move_sheet('SOLUCION 1 - Diagrama AON', offset=-4)
-
-for col_i in range(1, 42):
-    ws1.column_dimensions[get_column_letter(col_i)].width = 6
-
-ws1.merge_cells('A1:AO1')
-ws1['A1'] = '1. DIAGRAMA DE RED AON - Traslado Oficina Bancolombia a Ipiales'
-ws1['A1'].font = title_font
-
-ws1.merge_cells('A2:AO2')
-ws1['A2'] = 'Nodo: [ES | Act(d) | EF] / [LS | Holgura | LF].  Verde = Actividad Critica.'
-ws1['A2'].font = Font(italic=True, size=10)
-
-# Place nodes (using CPM formulas to reference SOLUCION 2 sheet)
-# Node layout: 3 cells wide, 2 cells tall
-# Row format: ES | Act(d) | EF on top row, LS | H | LF on bottom row
-node_positions = {
-    'A': (7, 7), 'B': (15, 4), 'C': (15, 10), 'D': (11, 16),
-    'E': (11, 22), 'F': (19, 16), 'G': (19, 22), 'H': (23, 22),
-    'I': (23, 10), 'J': (15, 28), 'K': (27, 16), 'L': (27, 22),
-    'M': (15, 34), 'N': (15, 38),
+# Tabla de arcos (actividades)
+put('ARCOS DE LA RED (actividades):', bold=True)
+arc_hdr = row
+for i, h in enumerate(['Arco (Actividad)', 'Nodo inicio (desde)', 'Nodo fin (hasta)', 'Duracion d', 'Ki (COP/sem)'], 1):
+    H(ws4.cell(row=arc_hdr, column=i, value=h))
+arc_def = {
+    'A': ('INICIO', 'e_A'), 'B': ('INICIO', 'e_B'), 'C': ('e_B', 'e_C'),
+    'D': ('e_A, e_C', 'e_D'), 'E': ('e_D', 'e_E'), 'F': ('e_C', 'e_F'),
+    'G': ('e_F', 'e_G'), 'H': ('e_F', 'e_H'), 'I': ('e_B', 'e_I'),
+    'J': ('e_E, e_G', 'e_J'), 'K': ('e_I', 'e_K'), 'L': ('e_K', 'FIN'),
+    'M': ('e_J', 'e_M'), 'N': ('e_M, e_H, e_I', 'FIN'),
 }
-
-# Computed CPM values for placing in diagram
-# (We'll use static values here since the diagram is visual)
-cpm_values = {}
-# Forward pass
-ES_vals = {'A':0,'B':0,'C':6,'D':10,'E':15,'F':10,'G':13,'H':13,'I':6,'J':24,'K':12,'L':14,'M':28,'N':30}
-d_vals = {'A':4,'B':6,'C':4,'D':5,'E':9,'F':3,'G':5,'H':3,'I':6,'J':4,'K':2,'L':3,'M':2,'N':1}
-EF_vals = {a: ES_vals[a]+d_vals[a] for a in act_names}
-LS_vals = {'A':6,'B':0,'C':6,'D':10,'E':15,'F':16,'G':19,'H':27,'I':20,'J':24,'K':26,'L':28,'M':28,'N':30}
-LF_vals = {a: LS_vals[a]+d_vals[a] for a in act_names}
-H_vals = {a: LS_vals[a]-ES_vals[a] for a in act_names}
-
-for act_letter, (row, col) in node_positions.items():
-    is_crit = H_vals[act_letter] == 0
-    fmt_fill = critical_fill if is_crit else None
-    
-    # Top row: ES | Act(d) | EF
-    for dc in range(3):
-        cell = ws1.cell(row=row, column=col+dc)
-        cell.border = thin_border
-        cell.alignment = Alignment(horizontal='center', vertical='center')
-        if fmt_fill:
-            cell.fill = fmt_fill
-            cell.font = Font(bold=True, size=9)
-        else:
-            cell.font = Font(size=9)
-    
-    ws1.cell(row=row, column=col, value=ES_vals[act_letter])
-    ws1.cell(row=row, column=col+1, value=f'{act_letter}({d_vals[act_letter]})')
-    ws1.cell(row=row, column=col+2, value=EF_vals[act_letter])
-    
-    # Bottom row: LS | H | LF
-    for dc in range(3):
-        cell = ws1.cell(row=row+1, column=col+dc)
-        cell.border = thin_border
-        cell.alignment = Alignment(horizontal='center', vertical='center')
-        if fmt_fill:
-            cell.fill = fmt_fill
-            cell.font = Font(bold=True, size=9)
-        else:
-            cell.font = Font(size=9)
-    
-    ws1.cell(row=row+1, column=col, value=LS_vals[act_letter])
-    ws1.cell(row=row+1, column=col+1, value=H_vals[act_letter])
-    ws1.cell(row=row+1, column=col+2, value=LF_vals[act_letter])
-
-# Legend
-ws1.cell(row=31, column=1, value='LEYENDA:').font = subtitle_font
-ws1.cell(row=32, column=1, value='ES').border = thin_border
-ws1.cell(row=32, column=2, value='Act(d)').border = thin_border
-ws1.cell(row=32, column=3, value='EF').border = thin_border
-ws1.cell(row=33, column=1, value='LS').border = thin_border
-ws1.cell(row=33, column=2, value='Holgura').border = thin_border
-ws1.cell(row=33, column=3, value='LF').border = thin_border
-
-ws1.cell(row=35, column=1, value='RUTA CRITICA: B -> C -> D -> E -> J -> M -> N = 31 semanas').font = subtitle_font
+for i, x in enumerate(names):
+    r = arc_hdr + 1 + i
+    desde, hasta = arc_def[x]
+    C(ws4.cell(row=r, column=1, value=x))
+    C(ws4.cell(row=r, column=2, value=desde), ctr=False)
+    C(ws4.cell(row=r, column=3, value=hasta), ctr=False)
+    C(ws4.cell(row=r, column=4, value=f"='SOLUCION 2 - CPM y Ki'!C{crow(x)}"))
+    cell = ws4.cell(row=r, column=5, value=f"='SOLUCION 2 - CPM y Ki'!K{crow(x)}")
+    C(cell); cell.number_format = '$#,##0'
+row = arc_hdr + n + 2
 
 
-# ============================================================
-# SHEET: Respuestas (Summary)
-# ============================================================
-ws_resp = wb.create_sheet('Respuestas Caso 2')
-wb.move_sheet('Respuestas Caso 2', offset=-6)
-
-ws_resp.column_dimensions['A'].width = 5
-ws_resp.column_dimensions['B'].width = 55
-ws_resp.column_dimensions['C'].width = 40
-ws_resp.column_dimensions['D'].width = 30
-ws_resp.column_dimensions['E'].width = 80
-
-ws_resp.merge_cells('A1:E1')
-ws_resp['A1'] = 'HOJA DE RESPUESTAS - CASO 2 ESCENARIO 7'
-ws_resp['A1'].font = title_font
-
-headers_r = ['#', 'Pregunta', 'Valores/Resultados', 'Hoja de Solucion', 'Analisis']
-for col, h in enumerate(headers_r, 1):
-    cell = ws_resp.cell(row=2, column=col, value=h)
-    style_header(cell)
-
-responses = [
-    ('1', 'Diagrama de red AON', 'Red con 14 actividades y precedencias', 'SOLUCION 1 - Diagrama AON',
-     'Diagrama AON con nodos mostrando ES, EF, LS, LF y Holgura. Actividades criticas en verde.'),
-    ('2', 'CPM: ES, EF, LS, LF, Holgura, Ki', 'T=31 sem, Ruta critica: B-C-D-E-J-M-N', 'SOLUCION 2 - CPM y Ki',
-     'Todas las celdas formuladas. Ki = (C_crash-C_normal)/(d_normal-d_crash). Actividades con H=0 son criticas.'),
-    ('3', 'Actividades criticas y rutas', '6 rutas, critica = 31 sem', 'SOLUCION 3 - Ruta Critica',
-     'Ruta critica B-C-D-E-J-M-N (31 sem). Demas rutas: 25, 25, 17, 17, 13 semanas.'),
-    ('4', 'Modelo lineal algebraico', 'min Z = Sum(Ki*xi), 16 restricciones', 'SOLUCION 4 - Modelo Algebraico',
-     'Variables xi (reduccion), ti (inicio), T (duracion). Restricciones de precedencia, meta T<=28, bounds.'),
-    ('5', 'Solver: aceleracion a 28 semanas', 'Z=$10.000.000, xM=1, xJ=2', 'SOLUCION 5 - Solver 28 sem',
-     'Costo optimo $10M reduciendo M(1 sem, $2M) y J(2 sem, $8M). Actividades con menor Ki en ruta critica.'),
-    ('6', 'Solver: max aceleracion ppto $640M', 'T=16 sem, Costo=$546M, Rem=$94M', 'SOLUCION 6 - Solver Ppto 640M',
-     'Se aceleran TODAS las actividades al maximo. El presupuesto es suficiente. T minimo = 16 semanas.'),
+# Formulacion algebraica
+put('VARIABLES DE DECISION:', bold=True)
+put('t_i = tiempo de ocurrencia del evento de fin de la actividad i  (potencial del nodo i, en semanas)')
+put('x_i = numero de semanas que se acelera (reduce) la actividad i  (semanas),  0 <= x_i <= Delta_i')
+put('       Delta_i = d_normal_i - d_acelerado_i  (maxima reduccion posible del arco i)')
+put('T   = tiempo total de terminacion del proyecto (semanas)')
+row += 1
+put('FUNCION OBJETIVO (minimizar el costo de aceleracion):', bold=True)
+put('min Z = 100.000.000 xA + 50.000.000 xB + 35.000.000 xC + 6.000.000 xD + 5.000.000 xE')
+put('        + 12.000.000 xF + 7.500.000 xG + 3.000.000 xH + 4.000.000 xI + 4.000.000 xJ')
+put('        + 25.000.000 xK + 12.000.000 xL + 2.000.000 xM + 0 xN      =   Sum( Ki * x_i )')
+row += 1
+put('RESTRICCIONES DE ARCO (precedencia / conservacion en la red):', bold=True)
+put('Para cada arco i->j:   t_j >= t_i + ( d_i - x_i )   (un evento no ocurre antes de terminar la actividad que entra)')
+arcs_constraints = [
+    'tA >= 0 + (4 - xA)', 'tB >= 0 + (6 - xB)', 'tC >= tB + (4 - xC)',
+    'tD >= tA + (5 - xD)   y   tD >= tC + (5 - xD)   (merge A,C)',
+    'tE >= tD + (9 - xE)', 'tF >= tC + (3 - xF)', 'tG >= tF + (5 - xG)',
+    'tH >= tF + (3 - xH)', 'tI >= tB + (6 - xI)',
+    'tJ >= tE + (4 - xJ)   y   tJ >= tG + (4 - xJ)   (merge E,G)',
+    'tK >= tI + (2 - xK)', 'tL >= tK + (3 - xL)', 'tM >= tJ + (2 - xM)',
+    'tN >= tM + (1 - xN), tN >= tH + (1 - xN), tN >= tI + (1 - xN)   (merge M,H,I)',
 ]
-
-for i, (num, preg, val, hoja, anal) in enumerate(responses):
-    row = i + 3
-    ws_resp.cell(row=row, column=1, value=num)
-    style_cell(ws_resp.cell(row=row, column=1))
-    ws_resp.cell(row=row, column=2, value=preg)
-    style_cell(ws_resp.cell(row=row, column=2), center=False)
-    ws_resp.cell(row=row, column=3, value=val)
-    style_cell(ws_resp.cell(row=row, column=3), center=False)
-    ws_resp.cell(row=row, column=4, value=hoja)
-    style_cell(ws_resp.cell(row=row, column=4), center=False)
-    ws_resp.cell(row=row, column=5, value=anal)
-    style_cell(ws_resp.cell(row=row, column=5), center=False)
-
-# Conclusions
-ws_resp.cell(row=11, column=1, value='CONCLUSIONES:').font = subtitle_font
-ws_resp.cell(row=12, column=1, value='1. El proyecto en condiciones normales dura 31 semanas (ruta critica B-C-D-E-J-M-N).')
-ws_resp.cell(row=13, column=1, value='2. Para alcanzar 28 semanas, el costo minimo es $10.000.000 COP (reducir M en 1 sem y J en 2 sem).')
-ws_resp.cell(row=14, column=1, value='3. Con presupuesto de $640M se puede acelerar a 16 semanas (costo real $546M, sobrante $94M).')
-ws_resp.cell(row=15, column=1, value='4. Se recomienda aprobar la aceleracion ya que el costo es bajo comparado con beneficios de apertura temprana.')
+for cstr in arcs_constraints:
+    put('   ' + cstr)
+row += 1
+put('RESTRICCION DE TERMINACION (nodo destino):', bold=True)
+put('   T >= tN     y     T >= tL      (N y L son actividades terminales)')
+put('META DE ACELERACION:', bold=True)
+put('   T <= 28  semanas')
+put('LIMITES DE ACELERACION POR ARCO:', bold=True)
+put('   0 <= xA<=2, xB<=3, xC<=2, xD<=2, xE<=5, xF<=1, xG<=2, xH<=1, xI<=3, xJ<=2, xK<=1, xL<=1, xM<=1, xN=0')
+put('NO NEGATIVIDAD:', bold=True)
+put('   t_i >= 0 para todo i ;   T >= 0')
 
 
 # ============================================================
-# SAVE AND DONE
+# Funcion para construir hojas Solver (red/transbordo operativa)
 # ============================================================
+def build_solver_sheet(title_text, sheet_name, prefill=None):
+    prefill = prefill or {}
+    ws = wb.create_sheet(sheet_name)
+    ww = {'A': 5, 'B': 44, 'C': 10, 'D': 10, 'E': 9, 'F': 16, 'G': 14, 'H': 12, 'I': 11, 'J': 10, 'K': 16}
+    for c, w in ww.items():
+        ws.column_dimensions[c].width = w
+    ws.merge_cells('A1:K1')
+    ws['A1'] = title_text
+    ws['A1'].font = title_font; ws['A1'].alignment = center
+    ws['A2'] = 'Celdas AMARILLAS (col G) = variables de decision x_i (las cambia Solver). Col I/J = red de precedencias (conservacion de flujo).'
+    ws['A2'].font = Font(italic=True, size=9); ws['A2'].alignment = left
+    hh = ['Act', 'Descripcion', 'd norm', 'd acel', 'Delta', 'Ki (COP/sem)',
+          'x_i (VAR)', 'd_efect', 't_i inicio', 'EF_i', 'Costo = Ki*x_i']
+    for i, h in enumerate(hh, 1):
+        H(ws.cell(row=3, column=i, value=h))
+    for i, x in enumerate(names):
+        r = i + 4; cr = crow(x)
+        C(ws.cell(row=r, column=1, value=f"='SOLUCION 2 - CPM y Ki'!A{cr}"))
+        C(ws.cell(row=r, column=2, value=f"='SOLUCION 2 - CPM y Ki'!B{cr}"), ctr=False)
+        C(ws.cell(row=r, column=3, value=f"='SOLUCION 2 - CPM y Ki'!C{cr}"))
+        C(ws.cell(row=r, column=4, value=f"='SOLUCION 2 - CPM y Ki'!D{cr}"))
+        C(ws.cell(row=r, column=5, value=f'=C{r}-D{r}'))
+        cell = ws.cell(row=r, column=6, value=f"='SOLUCION 2 - CPM y Ki'!K{cr}")
+        C(cell); cell.number_format = '$#,##0'
+        gc = ws.cell(row=r, column=7, value=prefill.get(x, 0)); C(gc); gc.fill = var_fill; gc.font = Font(bold=True)
+        C(ws.cell(row=r, column=8, value=f'=C{r}-G{r}'))           # d_efectiva
+        ps = pred_map[x]
+        if not ps:
+            ws.cell(row=r, column=9, value=0)
+        elif len(ps) == 1:
+            ws.cell(row=r, column=9, value=f'=J{srow(ps[0])}')
+        else:
+            ws.cell(row=r, column=9, value='=MAX(' + ','.join(f'J{srow(p)}' for p in ps) + ')')
+        C(ws.cell(row=r, column=9))
+        C(ws.cell(row=r, column=10, value=f'=I{r}+H{r}'))          # EF = ti + d_efectiva
+        cc = ws.cell(row=r, column=11, value=f'=F{r}*G{r}'); C(cc); cc.number_format = '$#,##0'
+    return ws
+
+
+# ---------- SOLUCION 5: acelerar a 28 semanas ----------
+ws5 = build_solver_sheet('5. SOLVER - ACELERAR EL PROYECTO A 28 SEMANAS (min Z = costo de aceleracion)',
+                         'SOLUCION 5 - Solver 28 sem', prefill={'J': 2, 'M': 1})
+b = n + 5  # fila 19
+ws5.cell(row=b, column=2, value='COSTO TOTAL DE ACELERACION (Z):').font = Font(bold=True)
+zc = ws5.cell(row=b, column=11, value=f'=SUM(K4:K{n+3})'); zc.font = Font(bold=True, size=12); zc.number_format = '$#,##0'
+ws5.cell(row=b+1, column=2, value='DURACION DEL PROYECTO (T = MAX EF):').font = Font(bold=True)
+tc = ws5.cell(row=b+1, column=11, value=f'=MAX(J4:J{n+3})'); tc.font = Font(bold=True, size=12)
+# Config Solver
+s = b + 3
+ws5.cell(row=s, column=1, value='CONFIGURACION DE SOLVER:').font = sub_font
+cfg5 = [
+    ('Celda objetivo:', f'K{b}  (Costo total Z)  ->  MINIMIZAR'),
+    ('Cambiando celdas:', f'G4:G{n+3}  (variables x_i)'),
+    ('Restriccion 1:', f'K{b+1} <= 28      (T <= 28 semanas)'),
+    ('Restriccion 2:', f'G4:G{n+3} <= E4:E{n+3}   (x_i <= Delta_i)'),
+    ('Restriccion 3:', f'G4:G{n+3} >= 0           (no negatividad)'),
+    ('Metodo:', 'Simplex LP (modelo lineal)'),
+]
+for i, (a_, b_) in enumerate(cfg5):
+    ws5.cell(row=s+1+i, column=1, value=a_).font = Font(bold=True)
+    ws5.cell(row=s+1+i, column=2, value=b_)
+# Solucion optima esperada
+so = s + len(cfg5) + 2
+ws5.cell(row=so, column=1, value='SOLUCION OPTIMA (tras ejecutar Solver):').font = sub_font
+ws5.cell(row=so+1, column=1, value='Escriba en col G: xJ=2 (fila 13), xM=1 (fila 16); el resto = 0.')
+ws5.cell(row=so+2, column=1, value='Resultado: Z = $10.000.000 COP ; T = 28 semanas.')
+
+
+# Perfil de ejecucion + conclusiones SOLUCION 5
+pe = so + 4
+ws5.cell(row=pe, column=1, value='CONCLUSIONES A LA JUNTA DIRECTIVA DE BANCOLOMBIA:').font = sub_font
+concl5 = ('Para cumplir la meta de la Junta de inaugurar la oficina de Ipiales en 28 semanas (3 menos que las 31 '
+          'normales), el modelo de red indica que el costo MINIMO de aceleracion es $10.000.000 COP. La estrategia '
+          'optima reduce 1 semana la actividad M (asignacion de responsabilidades, Ki=$2M/sem) y 2 semanas la '
+          'actividad J (capacitar personal, Ki=$4M/sem), por ser las de menor costo marginal sobre la ruta critica. '
+          'El resto de actividades conservan su duracion normal. Se recomienda aprobar la aceleracion: el sobrecosto '
+          'de $10M es bajo frente al beneficio de iniciar la captacion de clientes 3 semanas antes.')
+ws5.merge_cells(start_row=pe+1, start_column=1, end_row=pe+4, end_column=11)
+ws5.cell(row=pe+1, column=1, value=concl5).alignment = left
+
+# ---------- SOLUCION 6: maxima aceleracion con presupuesto 640M ----------
+ws6 = build_solver_sheet('6. SOLVER - MAXIMA ACELERACION CON PRESUPUESTO <= $640.000.000 COP',
+                         'SOLUCION 6 - Solver Ppto 640M',
+                         prefill={'A':2,'B':3,'C':2,'D':2,'E':5,'F':1,'G':2,'H':1,'I':3,'J':2,'K':1,'L':1,'M':1,'N':0})
+b6 = n + 5
+ws6.cell(row=b6, column=2, value='COSTO TOTAL DE ACELERACION (Z):').font = Font(bold=True)
+z6 = ws6.cell(row=b6, column=11, value=f'=SUM(K4:K{n+3})'); z6.font = Font(bold=True, size=12); z6.number_format = '$#,##0'
+ws6.cell(row=b6+1, column=2, value='DURACION DEL PROYECTO (T = MAX EF):').font = Font(bold=True)
+t6 = ws6.cell(row=b6+1, column=11, value=f'=MAX(J4:J{n+3})'); t6.font = Font(bold=True, size=12)
+ws6.cell(row=b6+2, column=2, value='PRESUPUESTO MAXIMO:').font = Font(bold=True)
+pm = ws6.cell(row=b6+2, column=11, value=640000000); pm.number_format = '$#,##0'
+ws6.cell(row=b6+3, column=2, value='PRESUPUESTO REMANENTE:').font = Font(bold=True)
+pr = ws6.cell(row=b6+3, column=11, value=f'=K{b6+2}-K{b6}'); pr.number_format = '$#,##0'
+
+
+# Config Solver y conclusiones SOLUCION 6
+s6 = b6 + 5
+ws6.cell(row=s6, column=1, value='CONFIGURACION DE SOLVER:').font = sub_font
+cfg6 = [
+    ('Celda objetivo:', f'K{b6+1}  (Duracion T)  ->  MINIMIZAR'),
+    ('Cambiando celdas:', f'G4:G{n+3}  (variables x_i)'),
+    ('Restriccion 1:', f'K{b6} <= 640000000   (presupuesto)'),
+    ('Restriccion 2:', f'G4:G{n+3} <= E4:E{n+3}   (x_i <= Delta_i)'),
+    ('Restriccion 3:', f'G4:G{n+3} >= 0           (no negatividad)'),
+    ('Metodo:', 'Simplex LP (modelo lineal)'),
+]
+for i, (a_, b_) in enumerate(cfg6):
+    ws6.cell(row=s6+1+i, column=1, value=a_).font = Font(bold=True)
+    ws6.cell(row=s6+1+i, column=2, value=b_)
+so6 = s6 + len(cfg6) + 2
+ws6.cell(row=so6, column=1, value='SOLUCION OPTIMA (tras ejecutar Solver):').font = sub_font
+ws6.cell(row=so6+1, column=1, value='Todas las actividades se aceleran a su maximo (x_i = Delta_i):')
+ws6.cell(row=so6+2, column=1, value='xA=2, xB=3, xC=2, xD=2, xE=5, xF=1, xG=2, xH=1, xI=3, xJ=2, xK=1, xL=1, xM=1, xN=0')
+ws6.cell(row=so6+3, column=1, value='Resultado: T = 16 semanas ; Costo = $546.000.000 ; Remanente = $94.000.000.')
+ws6.cell(row=so6+5, column=1, value='RECOMENDACIONES A LA JUNTA DIRECTIVA DE BANCOLOMBIA:').font = sub_font
+concl6 = ('Con el presupuesto de $640.000.000 COP es posible comprimir el proyecto al maximo tecnicamente posible: '
+          '16 semanas (15 menos que las 31 normales). El costo de aceleracion es $546.000.000, quedando un remanente '
+          'de $94.000.000 que NO puede usarse porque todas las actividades ya alcanzaron su limite de aceleracion (Delta_i). '
+          'No es posible bajar de 16 semanas aunque hubiera mas dinero. Se recomienda aprobar la inversion de $546M '
+          'para adelantar la apertura 15 semanas, priorizando -segun el modelo de red- las actividades de menor Ki sobre '
+          'la ruta critica; las no criticas tambien se aceleran para evitar que se conviertan en nuevas rutas criticas.')
+ws6.merge_cells(start_row=so6+6, start_column=1, end_row=so6+10, end_column=11)
+ws6.cell(row=so6+6, column=1, value=concl6).alignment = left
+
+
+# ============================================================
+# REORDENAR HOJAS Y GUARDAR
+# ============================================================
+orden = ['PORTADA', 'Respuestas Caso 2', 'DATOS CASO 2',
+         'SOLUCION 1 - Diagrama AON', 'SOLUCION 2 - CPM y Ki',
+         'SOLUCION 3 - Ruta Critica', 'SOLUCION 4 - Modelo Transbordo',
+         'SOLUCION 5 - Solver 28 sem', 'SOLUCION 6 - Solver Ppto 640M']
+wb._sheets.sort(key=lambda s: orden.index(s.title))
+wb.active = 0
 wb.save(OUTPUT_FILE)
-print(f"✓ Excel creado exitosamente: {OUTPUT_FILE}")
-print(f"✓ Hojas: {wb.sheetnames}")
-print(f"✓ TODAS las celdas de calculo tienen FORMULAS de Excel")
-print(f"✓ Hojas de Solver listas para ejecutar (variables en amarillo)")
-print(f"✓ CPM referencia datos originales con formulas")
+print('OK -> ' + OUTPUT_FILE)
+print('Hojas:', wb.sheetnames)
